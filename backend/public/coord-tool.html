@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Редактор координат — Турбо-режим</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #1E1F2C; color: #E1E1E6; font-family: 'Segoe UI', monospace; padding: 20px; }
+        h1 { color: #4F9EFF; margin-bottom: 5px; }
+        .subtitle { color: #A1A1AA; margin-bottom: 20px; font-size: 14px; }
+        .container { display: flex; gap: 20px; flex-wrap: wrap; }
+        .image-area { flex: 2; background: #0F0F11; padding: 15px; border-radius: 12px; border: 1px solid #3A3B45; position: relative; min-width: 500px; }
+        .image-wrapper { position: relative; display: inline-block; width: 100%; }
+        #scheme { width: 100%; height: auto; cursor: crosshair; border-radius: 8px; border: 1px solid #3A3B45; }
+        .controls { flex: 1; background: #0F0F11; padding: 20px; border-radius: 12px; border: 1px solid #3A3B45; max-height: 90vh; overflow-y: auto; min-width: 350px; }
+        .scheme-selector { background: #2A2B36; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+        .coord-box { background: #2A2B36; padding: 15px; border-radius: 8px; text-align: center; margin-bottom: 15px; }
+        .coord-box span { color: #4F9EFF; font-size: 24px; font-weight: bold; }
+        .form-group { margin-bottom: 12px; }
+        label { display: block; margin-bottom: 5px; color: #A1A1AA; font-size: 12px; font-weight: 600; }
+        input, select { width: 100%; padding: 10px; background: #2A2B36; border: 1px solid #3A3B45; border-radius: 6px; color: #E1E1E6; font-size: 14px; }
+        button { background: #4F9EFF; color: white; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-size: 14px; margin-right: 8px; margin-top: 8px; }
+        button:hover { background: #6BAEFF; }
+        .btn-success { background: #44FF44; color: #000; }
+        .btn-warning { background: #FFAA44; color: #000; }
+        .btn-danger { background: #FF4444; }
+        .btn-turbo { background: #FF44AA; color: white; font-weight: bold; animation: pulse 1s infinite; }
+        @keyframes pulse { 0%,100%{box-shadow:0 0 5px #FF44AA} 50%{box-shadow:0 0 20px #FF44AA,0 0 30px #FF44AA} }
+        .parts-list { max-height: 350px; overflow-y: auto; margin-top: 15px; border-top: 1px solid #3A3B45; padding-top: 15px; }
+        .part-item { background: #2A2B36; padding: 8px 10px; margin-bottom: 6px; border-radius: 6px; cursor: pointer; transition: 0.2s; border-left: 3px solid transparent; font-size: 13px; }
+        .part-item:hover { background: #3A3B45; }
+        .part-item.selected { border-left-color: #4F9EFF; background: #3A3B45; }
+        .part-item.done { border-left-color: #44FF44; opacity: 0.7; }
+        .part-item.next { border-left-color: #FF44AA; background: rgba(255,68,170,0.2); }
+        .status { margin-top: 12px; padding: 10px; border-radius: 6px; display: none; font-size: 13px; }
+        .status.show { display: block; }
+        .status.success { background: rgba(68,255,68,0.2); border: 1px solid #44FF44; }
+        .status.error { background: rgba(255,68,68,0.2); border: 1px solid #FF4444; }
+        .status.info { background: rgba(79,158,255,0.2); border: 1px solid #4F9EFF; }
+        .status.turbo { background: rgba(255,68,170,0.2); border: 1px solid #FF44AA; }
+        .hotspot-marker { position: absolute; border: 2px solid #4F9EFF; border-radius: 4px; background: rgba(79,158,255,0.3); cursor: pointer; transition: 0.2s; }
+        .hotspot-marker.done { border-color: #44FF44; background: rgba(68,255,68,0.3); }
+        .hotspot-marker:hover { border-width: 3px; }
+        .hotspot-label { position: absolute; top: -22px; left: 50%; transform: translateX(-50%); background: #4F9EFF; color: white; font-size: 10px; padding: 2px 6px; border-radius: 10px; white-space: nowrap; font-weight: bold; }
+        .sql-textarea { width: 100%; height: 180px; background: #1E1F2C; border: 1px solid #3A3B45; border-radius: 6px; color: #44FF44; font-family: monospace; font-size: 11px; padding: 10px; margin-top: 10px; }
+        hr { margin: 15px 0; border-color: #3A3B45; }
+        .turbo-indicator { background: #FF44AA; color: white; padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: bold; display: inline-block; margin-bottom: 8px; }
+        .csv-upload-area { border: 2px dashed #3A3B45; padding: 15px; border-radius: 8px; text-align: center; margin-bottom: 12px; transition: 0.2s; cursor: pointer; }
+        .csv-upload-area:hover { border-color: #4F9EFF; }
+        .csv-upload-area input { display: none; }
+    </style>
+</head>
+<body>
+    <h1>⚡ Редактор координат — Турбо-режим</h1>
+    <p class="subtitle">Загрузите CSV → включите турбо-режим → кликайте по номерам на схеме подряд!</p>
+    
+    <div class="container">
+        <div class="image-area">
+            <div class="image-wrapper">
+                <img id="scheme" src="" alt="Схема (не загружена)" />
+                <div id="hotspotsContainer"></div>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <div class="scheme-selector">
+                <label>🔑 ID схемы:</label>
+                <input type="number" id="schemeIdInput" value="42">
+                <button id="loadSchemeBtn" class="btn-warning" style="margin-top:8px;">📥 Загрузить схему</button>
+            </div>
+            
+            <!-- CSV загрузка -->
+            <div class="csv-upload-area" onclick="document.getElementById('csvFileInput').click()">
+                <div style="font-size:24px;">📄</div>
+                <div style="color:#4F9EFF;font-weight:bold;">Загрузить CSV с деталями</div>
+                <div style="font-size:10px;color:#A1A1AA;">position_number,name,oem_number</div>
+                <input type="file" id="csvFileInput" accept=".csv" onchange="loadCSV(event)">
+            </div>
+            
+            <!-- Турбо-режим -->
+            <div style="background:#2A2B36;padding:12px;border-radius:8px;margin-bottom:12px;text-align:center;">
+                <button id="turboBtn" class="btn-turbo" style="font-size:16px;padding:12px 24px;width:100%;">
+                    ⚡ ВКЛЮЧИТЬ ТУРБО-РЕЖИМ
+                </button>
+                <div id="turboStatus" style="margin-top:8px;font-size:12px;color:#A1A1AA;">
+                    Турбо-режим: <span style="color:#FF4444;">ВЫКЛ</span>
+                </div>
+                <div id="nextPartInfo" style="margin-top:6px;font-size:13px;color:#FF44AA;display:none;">
+                    🎯 Следующая: <strong id="nextPartText">—</strong>
+                </div>
+            </div>
+            
+            <div class="coord-box">
+                📍 X: <span id="coordX">0</span>% | Y: <span id="coordY">0</span>%
+                <div style="font-size:10px;color:#A1A1AA;" id="clickCounter">Кликов: 0</div>
+            </div>
+            
+            <div class="form-group">
+                <label>🎯 Номер позиции</label>
+                <input type="number" id="positionNum">
+            </div>
+            <div class="form-group">
+                <label>📝 Название детали</label>
+                <input type="text" id="partName">
+            </div>
+            <div class="form-group">
+                <label>🔢 OEM номер</label>
+                <input type="text" id="oemNumber">
+            </div>
+            
+            <div>
+                <button id="addOrUpdateBtn">➕ Сохранить</button>
+                <button id="skipBtn" class="btn-warning">⏭ Пропустить</button>
+                <button id="generateSqlBtn" class="btn-success">📋 SQL</button>
+                <button id="undoBtn" class="btn-danger">↩ Отмена</button>
+            </div>
+            
+            <div id="status" class="status"></div>
+            
+            <div id="sqlContainer" style="display:none;margin-top:12px;">
+                <label>💾 SQL:</label>
+                <textarea id="sqlTextarea" class="sql-textarea" readonly></textarea>
+                <button id="copySqlBtn">📋 Копировать</button>
+            </div>
+            
+            <hr>
+            <h3>📋 Детали <span style="font-size:11px;color:#A1A1AA;">(🟢=готово, 🔴=нет коорд.)</span></h3>
+            <div id="partsList" class="parts-list">Нет деталей</div>
+        </div>
+    </div>
+
+    <script>
+        let parts = [];
+        let currentSchemeId = null;
+        let currentSchemeImageUrl = null;
+        let turboMode = false;
+        let lastCoord = null;
+        let clickCount = 0;
+        
+        const img = document.getElementById('scheme');
+        const statusDiv = document.getElementById('status');
+        
+        function showStatus(msg, type) {
+            statusDiv.textContent = msg;
+            statusDiv.className = `status show ${type}`;
+            setTimeout(() => { statusDiv.className = 'status'; }, 2500);
+        }
+        
+        function getNextWithoutCoords() {
+            const sorted = [...parts].sort((a,b) => a.position_number - b.position_number);
+            return sorted.find(p => !p.position_x || p.position_x === 0) || null;
+        }
+        
+        function getNextIndex() {
+            const sorted = [...parts].sort((a,b) => a.position_number - b.position_number);
+            const done = sorted.filter(p => p.position_x && p.position_x !== 0).length;
+            return { done, total: sorted.length, next: getNextWithoutCoords() };
+        }
+        
+        function updateTurboInfo() {
+            const { done, total, next } = getNextIndex();
+            const turboStatusEl = document.getElementById('turboStatus');
+            const nextPartInfoEl = document.getElementById('nextPartInfo');
+            const nextPartTextEl = document.getElementById('nextPartText');
+            
+            if (turboMode && next) {
+                turboStatusEl.innerHTML = 'Турбо-режим: <span style="color:#44FF44;">ВКЛ</span> | Готово: ' + done + '/' + total;
+                nextPartInfoEl.style.display = 'block';
+                nextPartTextEl.textContent = `Поз. ${next.position_number} — ${next.name}`;
+            } else if (turboMode && !next) {
+                turboStatusEl.innerHTML = 'Турбо-режим: <span style="color:#44FF44;">ВСЕ ГОТОВО! 🎉</span> | ' + done + '/' + total;
+                nextPartInfoEl.style.display = 'none';
+            } else {
+                turboStatusEl.innerHTML = 'Турбо-режим: <span style="color:#FF4444;">ВЫКЛ</span>';
+                nextPartInfoEl.style.display = 'none';
+            }
+            
+            document.getElementById('clickCounter').textContent = 'Кликов: ' + clickCount;
+        }
+        
+        function renderPartsList() {
+            const list = document.getElementById('partsList');
+            if (parts.length === 0) {
+                list.innerHTML = '<div style="color:#A1A1AA;padding:10px;">Нет деталей. Загрузите CSV.</div>';
+            } else {
+                list.innerHTML = '';
+                const sorted = [...parts].sort((a,b) => a.position_number - b.position_number);
+                const next = turboMode ? getNextWithoutCoords() : null;
+                
+                for (const part of sorted) {
+                    const div = document.createElement('div');
+                    const hasCoords = part.position_x && part.position_x !== 0;
+                    div.className = 'part-item';
+                    if (hasCoords) div.classList.add('done');
+                    if (next && part.id === next.id) div.classList.add('next');
+                    
+                    div.innerHTML = `
+                        <strong style="color:#4F9EFF;">Поз. ${part.position_number}</strong>
+                        <span style="font-size:11px;color:#A1A1AA;">${part.name}</span>
+                        <span style="font-size:10px;color:${hasCoords?'#44FF44':'#FF4444'};">${hasCoords ? '✓' : '✗'}</span>
+                    `;
+                    div.onclick = () => {
+                        document.getElementById('positionNum').value = part.position_number;
+                        document.getElementById('partName').value = part.name || '';
+                        document.getElementById('oemNumber').value = part.oem_number || '';
+                    };
+                    list.appendChild(div);
+                }
+            }
+            updateTurboInfo();
+            renderHotspots();
+        }
+        
+        function renderHotspots() {
+            const container = document.getElementById('hotspotsContainer');
+            container.innerHTML = '';
+            const rect = img.getBoundingClientRect();
+            if (rect.width === 0 || !currentSchemeImageUrl) return;
+            
+            for (const part of parts) {
+                if (!part.position_x || part.position_x === 0) continue;
+                const leftPx = (part.position_x / 100) * rect.width;
+                const topPx = (part.position_y / 100) * rect.height;
+                const hotspot = document.createElement('div');
+                hotspot.className = 'hotspot-marker done';
+                hotspot.style.left = (leftPx - 18) + 'px';
+                hotspot.style.top = (topPx - 12) + 'px';
+                hotspot.style.width = '36px';
+                hotspot.style.height = '24px';
+                const label = document.createElement('div');
+                label.className = 'hotspot-label';
+                label.textContent = part.position_number;
+                hotspot.appendChild(label);
+                hotspot.onclick = (e) => { e.stopPropagation(); };
+                container.appendChild(hotspot);
+            }
+        }
+        
+        function saveCurrentCoords() {
+            if (!lastCoord) return;
+            
+            if (turboMode) {
+                const next = getNextWithoutCoords();
+                if (next) {
+                    next.position_x = lastCoord.x;
+                    next.position_y = lastCoord.y;
+                    next.updated = true;
+                    clickCount++;
+                    showStatus(`✅ Поз.${next.position_number} — X:${lastCoord.x}% Y:${lastCoord.y}% (${getNextIndex().done}/${getNextIndex().total})`, 'turbo');
+                    
+                    const nextNext = getNextWithoutCoords();
+                    if (nextNext) {
+                        document.getElementById('positionNum').value = nextNext.position_number;
+                        document.getElementById('partName').value = nextNext.name || '';
+                        document.getElementById('oemNumber').value = nextNext.oem_number || '';
+                    }
+                } else {
+                    showStatus('🎉 Все детали размечены! Можете генерировать SQL.', 'success');
+                }
+            } else {
+                const pos = parseInt(document.getElementById('positionNum').value);
+                if (isNaN(pos)) return;
+                const part = parts.find(p => p.position_number === pos);
+                if (part) {
+                    part.position_x = lastCoord.x;
+                    part.position_y = lastCoord.y;
+                    part.updated = true;
+                    clickCount++;
+                    showStatus(`✅ Поз.${pos} сохранена`, 'success');
+                }
+            }
+            renderPartsList();
+        }
+        
+        function onImageClick(e) {
+            if (!currentSchemeImageUrl) return;
+            const rect = img.getBoundingClientRect();
+            const x = Math.round(Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100)));
+            const y = Math.round(Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100)));
+            
+            document.getElementById('coordX').textContent = x;
+            document.getElementById('coordY').textContent = y;
+            lastCoord = { x, y };
+            
+            if (turboMode) {
+                saveCurrentCoords();
+            }
+        }
+        
+        function toggleTurbo() {
+            turboMode = !turboMode;
+            const btn = document.getElementById('turboBtn');
+            
+            if (turboMode) {
+                btn.textContent = '⚡ ВЫКЛЮЧИТЬ ТУРБО-РЕЖИМ';
+                btn.style.animation = 'none';
+                btn.style.background = '#44FF44';
+                btn.style.color = '#000';
+                
+                const next = getNextWithoutCoords();
+                if (next) {
+                    document.getElementById('positionNum').value = next.position_number;
+                    document.getElementById('partName').value = next.name || '';
+                    document.getElementById('oemNumber').value = next.oem_number || '';
+                }
+                showStatus('⚡ Турбо-режим ВКЛЮЧЕН! Кликайте по номерам на схеме подряд!', 'turbo');
+            } else {
+                btn.textContent = '⚡ ВКЛЮЧИТЬ ТУРБО-РЕЖИМ';
+                btn.style.animation = 'pulse 1s infinite';
+                btn.style.background = '#FF44AA';
+                btn.style.color = 'white';
+                showStatus('Турбо-режим выключен', 'info');
+            }
+            updateTurboInfo();
+            renderPartsList();
+        }
+        
+        function skipPart() {
+            if (!turboMode) return;
+            const next = getNextWithoutCoords();
+            if (next) {
+                next.position_x = -1;
+                next.position_y = -1;
+                showStatus(`⏭ Поз.${next.position_number} пропущена`, 'info');
+                
+                const nextNext = getNextWithoutCoords();
+                if (nextNext) {
+                    document.getElementById('positionNum').value = nextNext.position_number;
+                    document.getElementById('partName').value = nextNext.name || '';
+                    document.getElementById('oemNumber').value = nextNext.oem_number || '';
+                }
+                renderPartsList();
+            }
+        }
+        
+        function undoLast() {
+            if (clickCount === 0) return;
+            const sorted = [...parts].sort((a,b) => b.position_number - a.position_number);
+            const lastDone = sorted.find(p => p.position_x && p.position_x > 0);
+            if (lastDone) {
+                lastDone.position_x = 0;
+                lastDone.position_y = 0;
+                clickCount--;
+                showStatus(`↩ Поз.${lastDone.position_number} отменена`, 'info');
+                
+                if (turboMode) {
+                    const next = getNextWithoutCoords();
+                    if (next) {
+                        document.getElementById('positionNum').value = next.position_number;
+                        document.getElementById('partName').value = next.name || '';
+                        document.getElementById('oemNumber').value = next.oem_number || '';
+                    }
+                }
+                renderPartsList();
+            }
+        }
+        
+        function loadCSV(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const lines = e.target.result.split('\n').filter(l => l.trim());
+                let added = 0;
+                const startIdx = lines[0].toLowerCase().includes('position') ? 1 : 0;
+                
+                for (let i = startIdx; i < lines.length; i++) {
+                    const cols = lines[i].split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+                    if (cols.length < 2) continue;
+                    const posNum = parseInt(cols[0]);
+                    if (isNaN(posNum)) continue;
+                    
+                    if (!parts.find(p => p.position_number === posNum)) {
+                        parts.push({
+                            id: -Date.now() - i,
+                            position_number: posNum,
+                            name: cols[1] || '',
+                            oem_number: cols[2] || '',
+                            position_x: 0, position_y: 0,
+                            isNew: true
+                        });
+                        added++;
+                    }
+                }
+                showStatus(`CSV загружен: ${added} деталей`, 'success');
+                renderPartsList();
+            };
+            reader.readAsText(file);
+        }
+        
+        function generateSQL() {
+            if (!currentSchemeId) { showStatus('Загрузите схему!', 'error'); return; }
+            const ready = parts.filter(p => p.position_x && p.position_x > 0);
+            if (ready.length === 0) { showStatus('Нет размеченных деталей!', 'error'); return; }
+            
+            let sql = `-- Схема ID: ${currentSchemeId}\n`;
+            sql += `-- Размечено: ${ready.length} из ${parts.length}\n`;
+            sql += `DELETE FROM parts WHERE scheme_id = ${currentSchemeId};\n\n`;
+            
+            for (const p of ready) {
+                const name = (p.name || '').replace(/'/g, "\\'");
+                const oem = (p.oem_number || '').replace(/'/g, "\\'");
+                sql += `INSERT INTO parts (oem_number, name, scheme_id, position_number, quantity, position_x, position_y, description) VALUES ('${oem}', '${name}', ${currentSchemeId}, ${p.position_number}, 1, ${p.position_x}, ${p.position_y}, '${name}');\n`;
+            }
+            
+            sql += `\n-- Проверка\nSELECT position_number, name, position_x, position_y FROM parts WHERE scheme_id = ${currentSchemeId} ORDER BY position_number;\n`;
+            
+            document.getElementById('sqlTextarea').value = sql;
+            document.getElementById('sqlContainer').style.display = 'block';
+            showStatus(`SQL готов: ${ready.length} деталей ✅`, 'success');
+        }
+        
+        async function loadScheme() {
+            const schemeId = parseInt(document.getElementById('schemeIdInput').value);
+            if (!schemeId) return;
+            currentSchemeId = schemeId;
+            showStatus(`Загрузка схемы ID:${schemeId}...`, 'info');
+            
+            try {
+                const resp = await fetch(`/api/cars/scheme/by-id/${schemeId}`);
+                const scheme = await resp.json();
+                if (scheme && scheme.image_url) {
+                    currentSchemeImageUrl = scheme.image_url;
+                    img.src = currentSchemeImageUrl;
+                    img.onload = () => renderHotspots();
+                    
+                    const pr = await fetch(`/api/cars/parts/${schemeId}`);
+                    const dbParts = await pr.json();
+                    parts = dbParts.map(p => ({
+                        id: p.id, position_number: p.position_number,
+                        name: p.name, oem_number: p.oem_number,
+                        position_x: p.position_x || 0, position_y: p.position_y || 0
+                    }));
+                    renderPartsList();
+                    showStatus(`Загружено: ${scheme.title} (${parts.length} деталей)`, 'success');
+                }
+            } catch (e) { showStatus('Ошибка загрузки', 'error'); }
+        }
+        
+        document.getElementById('loadSchemeBtn').addEventListener('click', loadScheme);
+        document.getElementById('turboBtn').addEventListener('click', toggleTurbo);
+        document.getElementById('addOrUpdateBtn').addEventListener('click', saveCurrentCoords);
+        document.getElementById('skipBtn').addEventListener('click', skipPart);
+        document.getElementById('undoBtn').addEventListener('click', undoLast);
+        document.getElementById('generateSqlBtn').addEventListener('click', generateSQL);
+        document.getElementById('copySqlBtn').addEventListener('click', async () => {
+            await navigator.clipboard.writeText(document.getElementById('sqlTextarea').value);
+            showStatus('SQL скопирован!', 'success');
+        });
+        img.addEventListener('click', onImageClick);
+        window.addEventListener('resize', () => renderHotspots());
+        
+        setTimeout(() => loadScheme(), 500);
+    </script>
+</body>
+</html>
